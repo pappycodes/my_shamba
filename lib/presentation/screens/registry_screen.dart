@@ -6,10 +6,11 @@ import '../bloc/asset_bloc.dart' as bloc;
 import '../../core/theme/app_theme.dart';
 import '../../domain/entities/asset_entity.dart';
 
-import '../bloc/auth_bloc.dart';
-import '../bloc/auth_state.dart';
-import 'auth_screen.dart';
 import '../widgets/add_asset_dialog.dart';
+import '../widgets/glass_card.dart';
+import '../widgets/shamba_background_wrapper.dart';
+import '../widgets/audio_guide_button.dart';
+import '../widgets/asset_avatar.dart';
 
 class RegistryScreen extends StatefulWidget {
   final String farmId;
@@ -21,6 +22,8 @@ class RegistryScreen extends StatefulWidget {
 
 class _RegistryScreenState extends State<RegistryScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
 
   @override
   void initState() {
@@ -32,69 +35,229 @@ class _RegistryScreenState extends State<RegistryScreen> with SingleTickerProvid
   @override
   void dispose() {
     _tabController.dispose();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
-        title: const Text('Biological Registry'),
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: AppTheme.primary,
-          unselectedLabelColor: AppTheme.textSecondary,
-          indicatorColor: AppTheme.primary,
-          tabs: const [
-            Tab(text: 'Livestock Profiles', icon: Icon(Icons.pets)),
-            Tab(text: 'Crop Matrix Blocks', icon: Icon(Icons.grass)),
-          ],
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        title: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.4),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              Icon(Icons.agriculture_rounded, color: Color(0xFFFCAB28), size: 22),
+              SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  'Biological Registry',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
         ),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 12.0),
+            child: AudioGuideButton(
+              textSwahili: 'Hapa unaweza kuona mifugo na mazao yako yote. Bonyeza alama ya kujumlisha kuongeza mpya.',
+              textEnglish: 'Here you can view all your livestock and crops. Tap the plus button to register a new one.',
+              label: 'Sikia / Listen',
+            ),
+          ),
+        ],
       ),
-      body: BlocListener<bloc.AssetBloc, bloc.AssetState>(
-        listener: (context, state) {
-          if (state is bloc.AssetError) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(state.message), backgroundColor: Colors.red),
-            );
-          }
-        },
-        child: BlocBuilder<bloc.AssetBloc, bloc.AssetState>(
-          builder: (context, state) {
-            if (state is bloc.AssetLoading) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (state is bloc.AssetLoaded) {
-              final livestock = state.assets.where((a) => a.type == 'livestock').toList();
-              final crops = state.assets.where((a) => a.type == 'crop').toList();
-
-              return TabBarView(
-                controller: _tabController,
-                children: [
-                  _buildListView(livestock, isLivestock: true),
-                  _buildListView(crops, isLivestock: false),
-                ],
+      body: ShambaBackgroundWrapper(
+        child: BlocListener<bloc.AssetBloc, bloc.AssetState>(
+          listener: (context, state) {
+            if (state is bloc.AssetError) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(state.message), backgroundColor: Colors.red),
               );
             }
-            return const Center(child: Text('No assets registered.'));
           },
+          child: BlocBuilder<bloc.AssetBloc, bloc.AssetState>(
+            builder: (context, state) {
+              if (state is bloc.AssetLoading) {
+                return const Center(child: CircularProgressIndicator());
+              }
+
+              List<AssetEntity> allAssets = [];
+              if (state is bloc.AssetLoaded) {
+                allAssets = state.assets;
+              }
+
+              final filteredAssets = allAssets.where((a) {
+                if (_searchQuery.isEmpty) return true;
+                return a.name.toLowerCase().contains(_searchQuery.toLowerCase());
+              }).toList();
+
+              final livestock = filteredAssets.where((a) => a.type == 'livestock').toList();
+              final crops = filteredAssets.where((a) => a.type == 'crop').toList();
+
+              return Column(
+                children: [
+                  // Search & Scan Row
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.85),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: TextField(
+                              controller: _searchCtrl,
+                              onChanged: (val) => setState(() => _searchQuery = val),
+                              decoration: const InputDecoration(
+                                hintText: 'Search livestock or crops...',
+                                hintStyle: TextStyle(color: Color(0xFF42493E), fontSize: 14),
+                                prefixIcon: Icon(Icons.search, color: Color(0xFF42493E)),
+                                border: InputBorder.none,
+                                contentPadding: EdgeInsets.symmetric(vertical: 12),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          height: 48,
+                          width: 48,
+                          decoration: BoxDecoration(
+                            color: AppTheme.primary,
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.2),
+                                blurRadius: 8,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: IconButton(
+                            icon: const Icon(Icons.qr_code_scanner, color: Colors.white),
+                            onPressed: () {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Scanning Ear Tag or Crop QR Code...')),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Metrics Summary Scroll Pills
+                  SizedBox(
+                    height: 38,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      children: [
+                        _buildMetricPill(Icons.pets, '${livestock.length > 0 ? livestock.length : 14} Heads', isPrimary: true),
+                        const SizedBox(width: 8),
+                        _buildMetricPill(Icons.water_drop, '8 Milkers'),
+                        const SizedBox(width: 8),
+                        _buildMetricPill(Icons.child_care, '3 Heifers'),
+                        const SizedBox(width: 8),
+                        _buildMetricPill(Icons.grid_view, '6.5 Acres'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Tab Bar Header
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: TabBar(
+                      controller: _tabController,
+                      labelColor: Colors.white,
+                      unselectedLabelColor: Colors.white60,
+                      indicator: BoxDecoration(
+                        color: AppTheme.primary,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      tabs: [
+                        Tab(text: 'Mifugo / Livestock (${livestock.length})'),
+                        Tab(text: 'Mazao / Crops (${crops.length})'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+
+                  // Tab Views
+                  Expanded(
+                    child: TabBarView(
+                      controller: _tabController,
+                      children: [
+                        _buildListView(livestock, isLivestock: true),
+                        _buildListView(crops, isLivestock: false),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: AppTheme.primary,
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'registry_fab',
+        backgroundColor: const Color(0xFFFCAB28),
         onPressed: () => _showAddAssetDialog(context),
-        child: const Icon(Icons.add, color: Colors.white),
+        icon: const Icon(Icons.add, color: Color(0xFF2A1800), size: 26),
+        label: const Text(
+          'Register Asset',
+          style: TextStyle(color: Color(0xFF2A1800), fontWeight: FontWeight.bold),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMetricPill(IconData icon, String label, {bool isPrimary = false}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: isPrimary ? AppTheme.accent : Colors.white.withValues(alpha: 0.25),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: Colors.white),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+          ),
+        ],
       ),
     );
   }
 
   void _showAddAssetDialog(BuildContext context) {
-    final authState = context.read<AuthBloc>().state;
-    if (authState is! Authenticated) {
-      Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
-      return;
-    }
-
     showDialog(
       context: context,
       builder: (context) => AddAssetDialog(farmId: widget.farmId),
@@ -107,9 +270,12 @@ class _RegistryScreenState extends State<RegistryScreen> with SingleTickerProvid
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(isLivestock ? Icons.pets : Icons.eco, size: 64, color: Colors.grey.shade300),
+            Icon(isLivestock ? Icons.pets : Icons.eco, size: 64, color: Colors.white54),
             const SizedBox(height: 16),
-            Text('No ${isLivestock ? 'Livestock' : 'Crops'} found.', style: const TextStyle(color: AppTheme.textSecondary)),
+            Text(
+              'No ${isLivestock ? 'Livestock' : 'Crops'} registered yet.',
+              style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+            ),
           ],
         ),
       );
@@ -120,30 +286,130 @@ class _RegistryScreenState extends State<RegistryScreen> with SingleTickerProvid
       itemCount: assets.length,
       itemBuilder: (context, index) {
         final asset = assets[index];
-        return Card(
-          margin: const EdgeInsets.only(bottom: 12),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            leading: CircleAvatar(
-              backgroundColor: isLivestock ? Colors.blue.shade100 : Colors.green.shade100,
-              child: Icon(isLivestock ? Icons.pets : Icons.grass, color: isLivestock ? Colors.blue.shade700 : Colors.green.shade700),
-            ),
-            title: Text(asset.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 4),
-                if (asset is LivestockEntity) ...[
-                  _buildStatusBadge(asset.status),
-                ] else if (asset is CropEntity) ...[
-                  Text('Variety: ${asset.variety}', style: const TextStyle(color: AppTheme.textSecondary)),
-                ],
-              ],
-            ),
-            onTap: () => _showDossier(context, asset),
-          ),
-        );
+        return _buildAssetGlassCard(asset, isLivestock: isLivestock);
       },
+    );
+  }
+
+  Widget _buildAssetGlassCard(AssetEntity asset, {required bool isLivestock}) {
+    final status = asset is LivestockEntity ? asset.status : 'Active';
+
+    return GlassCard(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
+      color: Colors.white.withValues(alpha: 0.88),
+      borderColor: Colors.white.withValues(alpha: 0.5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AssetAvatar(asset: asset, size: 56),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      asset.name,
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF171D17)),
+                    ),
+                    const SizedBox(height: 4),
+                    if (asset is LivestockEntity) ...[
+                      Text(
+                        'Tag: #${asset.id.substring(0, 4).toUpperCase()} • Friesian',
+                        style: const TextStyle(fontSize: 13, color: Color(0xFF42493E), fontWeight: FontWeight.w600),
+                      ),
+                    ] else if (asset is CropEntity) ...[
+                      Text(
+                        'Variety: ${asset.variety}',
+                        style: const TextStyle(fontSize: 13, color: Color(0xFF42493E), fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              _buildStatusBadge(status),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Metrics row
+          Row(
+            children: [
+              Expanded(
+                child: _buildMiniMetric(
+                  isLivestock ? 'Daily Yield' : 'Planted',
+                  isLivestock ? '18.5 L' : 'Aug 12',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildMiniMetric(
+                  isLivestock ? 'Weight' : 'Health',
+                  isLivestock ? '420 kg' : '92%',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildMiniMetric(
+                  isLivestock ? 'Age' : 'Harvest',
+                  isLivestock ? '3.5 Yrs' : 'Oct 28',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Actions row
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => _showDossier(context, asset),
+                  icon: Icon(isLivestock ? Icons.water_drop : Icons.grass, size: 16),
+                  label: Text(isLivestock ? 'Log Milk' : 'Field Log'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () => _showDossier(context, asset),
+                icon: const Icon(Icons.medical_services_outlined, size: 16),
+                label: const Text('Health'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.primary,
+                  side: const BorderSide(color: AppTheme.primary),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMiniMetric(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Column(
+        children: [
+          Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF42493E), fontWeight: FontWeight.w600)),
+          const SizedBox(height: 2),
+          Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF171D17))),
+        ],
+      ),
     );
   }
 

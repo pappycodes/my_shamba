@@ -1,11 +1,14 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/utils/inputs_parser.dart';
 import '../../domain/entities/asset_entity.dart';
 import '../bloc/asset_bloc.dart';
 import '../bloc/calendar_bloc.dart';
 import '../bloc/calendar_event.dart';
 import '../../core/theme/app_theme.dart';
+import 'audio_guide_button.dart';
 
 class AddAssetDialog extends StatefulWidget {
   final String farmId;
@@ -25,9 +28,27 @@ class _AddAssetDialogState extends State<AddAssetDialog> {
   String? _selectedItem;
   String? _selectedVariety;
   String? _selectedStatus;
+  String? _imagePath;
 
-  // Crop milestones
-  bool _isPlanted = false;
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      final picker = ImagePicker();
+      final XFile? image = await picker.pickImage(
+        source: source,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+      );
+      if (image != null) {
+        setState(() {
+          _imagePath = image.path;
+        });
+      }
+    } catch (_) {}
+  }
+
+  // Crop Milestones
+  bool _isPlanted = true;
   bool _isWeeded = false;
   bool _isFumigated = false;
   bool _isTopDressed = false;
@@ -63,9 +84,8 @@ class _AddAssetDialogState extends State<AddAssetDialog> {
       );
     }
 
-    final categories = ['Livestock', 'Crops'];
     List<String> subcategories =
-        InputsParser.getSubcategories(_parsedData, _selectedCategory ?? '');
+        InputsParser.getSubcategories(_parsedData, _selectedCategory ?? 'Livestock');
     List<String> items = [];
     if (_selectedSubcategory != null) {
       items = InputsParser.getItems(
@@ -79,33 +99,102 @@ class _AddAssetDialogState extends State<AddAssetDialog> {
     }
 
     return AlertDialog(
-      title: const Text('Add Asset'),
+      title: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: const [
+          Expanded(
+            child: Text(
+              'Weka Rasilimali / Add Asset',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          SizedBox(width: 8),
+          AudioGuideButton(
+            textSwahili: 'Sajili mifugo au mazao yako kwa kuchagua picha au kuandika jina.',
+            textEnglish: 'Register your livestock or crops by selecting a picture or typing a name.',
+          ),
+        ],
+      ),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const Text('Chagua Aina / Choose Type:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textSecondary)),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        _selectedCategory = 'Livestock';
+                        _selectedType = 'Livestock';
+                        _selectedSubcategory = null;
+                        _selectedItem = null;
+                        _selectedVariety = null;
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        color: _selectedCategory == 'Livestock' ? AppTheme.primary.withValues(alpha: 0.15) : Colors.grey.shade100,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: _selectedCategory == 'Livestock' ? AppTheme.primary : Colors.grey.shade300,
+                          width: _selectedCategory == 'Livestock' ? 2 : 1,
+                        ),
+                      ),
+                      child: Column(
+                        children: const [
+                          Icon(Icons.pets, size: 36, color: AppTheme.primary),
+                          SizedBox(height: 4),
+                          Text('🐮 Mifugo\n(Livestock)', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        _selectedCategory = 'Crops';
+                        _selectedType = 'Crops';
+                        _selectedSubcategory = null;
+                        _selectedItem = null;
+                        _selectedVariety = null;
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        color: _selectedCategory == 'Crops' ? Colors.green.shade100 : Colors.grey.shade100,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: _selectedCategory == 'Crops' ? Colors.green.shade700 : Colors.grey.shade300,
+                          width: _selectedCategory == 'Crops' ? 2 : 1,
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Icon(Icons.grass, size: 36, color: Colors.green.shade700),
+                          const SizedBox(height: 4),
+                          const Text('🌾 Mazao\n(Crops)', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
             TextField(
               controller: _nameCtrl,
               decoration:
-                  const InputDecoration(labelText: 'Name (e.g. Cow Mary)'),
-            ),
-            const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              initialValue: _selectedCategory,
-              items: categories
-                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                  .toList(),
-              onChanged: (val) {
-                setState(() {
-                  _selectedCategory = val;
-                  _selectedType = val!;
-                  _selectedSubcategory = null;
-                  _selectedItem = null;
-                  _selectedVariety = null;
-                  _selectedStatus = null;
-                });
-              },
-              decoration: const InputDecoration(labelText: 'Asset Type'),
+                  const InputDecoration(labelText: 'Jina / Name (e.g. Cow Mary, Shamba #1)'),
             ),
             const SizedBox(height: 16),
             if (subcategories.isNotEmpty)
@@ -229,6 +318,96 @@ class _AddAssetDialogState extends State<AddAssetDialog> {
               decoration: const InputDecoration(labelText: 'Notes (Optional)'),
               maxLines: 2,
             ),
+            const SizedBox(height: 16),
+            Center(
+              child: InkWell(
+                onTap: () {
+                  showModalBottomSheet(
+                    context: context,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                    ),
+                    builder: (_) => Container(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('Weka Picha / Select Photo', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 20),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              ElevatedButton.icon(
+                                onPressed: () {
+                                  Navigator.pop(context);
+                                  _pickImage(ImageSource.camera);
+                                },
+                                icon: const Icon(Icons.camera_alt_rounded),
+                                label: const Text('Kamera / Camera'),
+                              ),
+                              ElevatedButton.icon(
+                                onPressed: () {
+                                  Navigator.pop(context);
+                                  _pickImage(ImageSource.gallery);
+                                },
+                                icon: const Icon(Icons.photo_library_rounded),
+                                label: const Text('Matunzio / Gallery'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+                child: _imagePath != null
+                    ? Stack(
+                        alignment: Alignment.topRight,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: Image.file(
+                              File(_imagePath!),
+                              width: 100,
+                              height: 100,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          InkWell(
+                            onTap: () => setState(() => _imagePath = null),
+                            child: Container(
+                              margin: const EdgeInsets.all(4),
+                              padding: const EdgeInsets.all(4),
+                              decoration: const BoxDecoration(
+                                color: Colors.red,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.close, color: Colors.white, size: 16),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primary.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: const [
+                              Icon(Icons.add_a_photo_rounded, color: AppTheme.primary),
+                              SizedBox(width: 8),
+                              Text('📷 Piga Picha / Add Photo', style: TextStyle(color: AppTheme.primary, fontWeight: FontWeight.bold)),
+                            ],
+                          ),
+                        ),
+                      ),
+              ),
+            ),
           ],
         ),
       ),
@@ -249,6 +428,7 @@ class _AddAssetDialogState extends State<AddAssetDialog> {
                 createdAt: DateTime.now(),
                 status: _selectedStatus ?? 'Healthy',
                 notes: _notesCtrl.text.isNotEmpty ? _notesCtrl.text : null,
+                imageUrl: _imagePath,
               );
             } else {
               newAsset = CropEntity(
@@ -256,8 +436,9 @@ class _AddAssetDialogState extends State<AddAssetDialog> {
                 farmId: widget.farmId,
                 name: _nameCtrl.text,
                 createdAt: DateTime.now(),
-                variety: _selectedVariety ?? 'Unknown',
+                variety: _selectedVariety ?? _selectedItem ?? 'Standard',
                 notes: _notesCtrl.text.isNotEmpty ? _notesCtrl.text : null,
+                imageUrl: _imagePath,
                 isPlanted: _isPlanted,
                 isWeeded: _isWeeded,
                 isFumigated: _isFumigated,

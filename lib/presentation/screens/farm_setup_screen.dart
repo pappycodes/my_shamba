@@ -7,9 +7,12 @@ import '../bloc/farm_state.dart';
 import '../widgets/main_navigation_shell.dart';
 import '../../core/theme/app_theme.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 class FarmSetupScreen extends StatefulWidget {
   final String ownerId;
-  const FarmSetupScreen({super.key, required this.ownerId});
+  final bool isModal;
+  const FarmSetupScreen({super.key, required this.ownerId, this.isModal = false});
 
   @override
   State<FarmSetupScreen> createState() => _FarmSetupScreenState();
@@ -22,6 +25,7 @@ class _FarmSetupScreenState extends State<FarmSetupScreen> {
   String? _selectedSubCounty;
   String? _selectedConstituency;
   String? _selectedWard;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -31,9 +35,49 @@ class _FarmSetupScreenState extends State<FarmSetupScreen> {
 
   Future<void> _loadGeography() async {
     final data = await GeographyParser.parsePoliticalUnits();
+    final prefs = await SharedPreferences.getInstance();
     setState(() {
       _hierarchy = data;
+      _selectedCounty = prefs.getString('saved_county');
+      _selectedSubCounty = prefs.getString('saved_subcounty');
+      _selectedConstituency = prefs.getString('saved_constituency');
+      _selectedWard = prefs.getString('saved_ward');
     });
+  }
+
+  Future<void> _saveAndComplete() async {
+    if (_selectedWard == null) return;
+    setState(() => _isSaving = true);
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('saved_county', _selectedCounty!);
+    await prefs.setString('saved_subcounty', _selectedSubCounty!);
+    await prefs.setString('saved_constituency', _selectedConstituency!);
+    await prefs.setString('saved_ward', _selectedWard!);
+
+    if (widget.ownerId != 'guest') {
+      if (mounted) {
+        context.read<FarmBloc>().add(SetupFarmEvent(
+          ownerId: widget.ownerId,
+          county: _selectedCounty!,
+          subCounty: _selectedSubCounty!,
+          constituency: _selectedConstituency!,
+          ward: _selectedWard!,
+        ));
+      }
+    }
+
+    if (mounted) {
+      setState(() => _isSaving = false);
+      if (widget.isModal) {
+        Navigator.pop(context, _selectedWard);
+      } else {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => MainNavigationShell(farmId: widget.ownerId)),
+        );
+      }
+    }
   }
 
   @override
@@ -47,31 +91,29 @@ class _FarmSetupScreenState extends State<FarmSetupScreen> {
     final counties = _hierarchy!.keys.toList()..sort();
     
     List<String> subCounties = [];
-    if (_selectedCounty != null) {
+    if (_selectedCounty != null && _hierarchy![_selectedCounty] != null) {
       subCounties = _hierarchy![_selectedCounty]!.keys.toList()..sort();
     }
 
     List<String> constituencies = [];
-    if (_selectedCounty != null && _selectedSubCounty != null) {
+    if (_selectedCounty != null && _selectedSubCounty != null && _hierarchy![_selectedCounty]![_selectedSubCounty] != null) {
       constituencies = _hierarchy![_selectedCounty]![_selectedSubCounty]!.keys.toList()..sort();
     }
 
     List<String> wards = [];
-    if (_selectedCounty != null && _selectedSubCounty != null && _selectedConstituency != null) {
-      wards = _hierarchy![_selectedCounty]![_selectedSubCounty]![_selectedConstituency]!..sort();
+    if (_selectedCounty != null && _selectedSubCounty != null && _selectedConstituency != null && _hierarchy![_selectedCounty]![_selectedSubCounty]![_selectedConstituency] != null) {
+      wards = List<String>.from(_hierarchy![_selectedCounty]![_selectedSubCounty]![_selectedConstituency]!)..sort();
     }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Farm Location Setup')),
       body: BlocListener<FarmBloc, FarmState>(
         listener: (context, state) {
-          if (state is FarmSetupSuccess) {
+          if (state is FarmSetupSuccess && !widget.isModal) {
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => MainNavigationShell(farmId: state.farm.id)),
             );
-          } else if (state is FarmError) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(state.message)));
           }
         },
         child: Padding(
@@ -91,7 +133,7 @@ class _FarmSetupScreenState extends State<FarmSetupScreen> {
               const SizedBox(height: 32),
               DropdownButtonFormField<String>(
                 decoration: const InputDecoration(labelText: 'County'),
-                initialValue: _selectedCounty,
+                initialValue: counties.contains(_selectedCounty) ? _selectedCounty : null,
                 items: counties.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
                 onChanged: (val) {
                   setState(() {
@@ -105,7 +147,7 @@ class _FarmSetupScreenState extends State<FarmSetupScreen> {
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 decoration: const InputDecoration(labelText: 'Sub-County'),
-                initialValue: _selectedSubCounty,
+                initialValue: subCounties.contains(_selectedSubCounty) ? _selectedSubCounty : null,
                 items: subCounties.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
                 onChanged: _selectedCounty == null ? null : (val) {
                   setState(() {
@@ -118,7 +160,7 @@ class _FarmSetupScreenState extends State<FarmSetupScreen> {
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 decoration: const InputDecoration(labelText: 'Constituency'),
-                initialValue: _selectedConstituency,
+                initialValue: constituencies.contains(_selectedConstituency) ? _selectedConstituency : null,
                 items: constituencies.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
                 onChanged: _selectedSubCounty == null ? null : (val) {
                   setState(() {
@@ -130,7 +172,7 @@ class _FarmSetupScreenState extends State<FarmSetupScreen> {
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 decoration: const InputDecoration(labelText: 'Ward'),
-                initialValue: _selectedWard,
+                initialValue: wards.contains(_selectedWard) ? _selectedWard : null,
                 items: wards.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
                 onChanged: _selectedConstituency == null ? null : (val) {
                   setState(() {
@@ -142,27 +184,12 @@ class _FarmSetupScreenState extends State<FarmSetupScreen> {
               SizedBox(
                 width: double.infinity,
                 height: 48,
-                child: BlocBuilder<FarmBloc, FarmState>(
-                  builder: (context, state) {
-                    if (state is FarmLoading) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    return ElevatedButton(
-                      onPressed: (_selectedWard == null)
-                          ? null
-                          : () {
-                              context.read<FarmBloc>().add(SetupFarmEvent(
-                                ownerId: widget.ownerId,
-                                county: _selectedCounty!,
-                                subCounty: _selectedSubCounty!,
-                                constituency: _selectedConstituency!,
-                                ward: _selectedWard!,
-                              ));
-                            },
-                      child: const Text('Complete Setup'),
-                    );
-                  },
-                ),
+                child: _isSaving
+                    ? const Center(child: CircularProgressIndicator())
+                    : ElevatedButton(
+                        onPressed: (_selectedWard == null) ? null : _saveAndComplete,
+                        child: const Text('Save & Continue'),
+                      ),
               ),
             ],
           ),

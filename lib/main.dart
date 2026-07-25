@@ -40,7 +40,7 @@ class MyShambaApp extends StatelessWidget {
         BlocProvider(create: (_) => di.sl<CalendarBloc>()),
       ],
       child: MaterialApp(
-        title: 'my_shamba',
+        title: 'My Shamba',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
         home: const OnboardingScreen(),

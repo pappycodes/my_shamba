@@ -12,8 +12,29 @@ class WeatherRepositoryImpl implements WeatherRepository {
 
   @override
   Future<Either<Failure, WeatherEntity>> getWeather(String ward) async {
-    const double lat = -1.286389;
-    const double long = 36.817223;
+    double lat = -1.286389;
+    double long = 36.817223;
+
+    final queryWard = ward.trim();
+    if (queryWard.isNotEmpty && queryWard != 'Your Farm') {
+      try {
+        final geoUrl = Uri.parse(
+            'https://geocoding-api.open-meteo.com/v1/search?name=${Uri.encodeComponent(queryWard)}&count=1&country_code=KE');
+        final geoResponse = await client.get(geoUrl);
+
+        if (geoResponse.statusCode == 200) {
+          final geoData = json.decode(geoResponse.body);
+          if (geoData['results'] != null &&
+              (geoData['results'] as List).isNotEmpty) {
+            final loc = geoData['results'][0];
+            lat = (loc['latitude'] as num).toDouble();
+            long = (loc['longitude'] as num).toDouble();
+          }
+        }
+      } catch (_) {
+        // Fallback to default coordinates on error
+      }
+    }
 
     try {
       final response = await client.get(
@@ -29,31 +50,37 @@ class WeatherRepositoryImpl implements WeatherRepository {
 
         final temp = (current['temperature_2m'] as num).toDouble();
         final humidity = (current['relative_humidity_2m'] as num).toInt();
-        final rainProb = current['precipitation_probability'] ?? 0;
+        final rainProb = (current['precipitation_probability'] as num?)?.toInt() ?? 0;
         final windSpeed = (current['wind_speed_10m'] as num?)?.toDouble() ?? 0.0;
-        final weatherCode = current['weather_code'] ?? 0;
+        final weatherCode = (current['weather_code'] as num?)?.toInt() ?? 0;
 
-        List<HourlyForecast> hourly = [];
+        List<HourlyForecast> hourly = [
+          HourlyForecast(
+            time: DateTime.now(),
+            temperature: temp,
+            weatherCode: weatherCode,
+          ),
+        ];
+
         if (hourlyData != null) {
           final times = hourlyData['time'] as List;
           final temps = hourlyData['temperature_2m'] as List;
           final codes = hourlyData['weather_code'] as List;
           
-          // Get next 24 hours starting from current time
           final now = DateTime.now();
           int startIndex = 0;
           for (int i = 0; i < times.length; i++) {
              if (DateTime.parse(times[i]).isAfter(now)) {
-                 startIndex = i > 0 ? i - 1 : i;
+                 startIndex = i;
                  break;
              }
           }
 
-          for (int i = startIndex; i < startIndex + 24 && i < times.length; i++) {
+          for (int i = startIndex; i < startIndex + 23 && i < times.length; i++) {
             hourly.add(HourlyForecast(
               time: DateTime.parse(times[i]),
               temperature: (temps[i] as num).toDouble(),
-              weatherCode: codes[i] as int,
+              weatherCode: (codes[i] as num).toInt(),
             ));
           }
         }
@@ -70,7 +97,7 @@ class WeatherRepositoryImpl implements WeatherRepository {
               date: DateTime.parse(dates[i]),
               maxTemp: (maxTemps[i] as num).toDouble(),
               minTemp: (minTemps[i] as num).toDouble(),
-              weatherCode: codes[i] as int,
+              weatherCode: (codes[i] as num).toInt(),
             ));
           }
         }
@@ -90,11 +117,11 @@ class WeatherRepositoryImpl implements WeatherRepository {
 
         return Right(WeatherEntity(
           temperature: temp,
-          rainfallProbability: rainProb as int,
+          rainfallProbability: rainProb,
           humidity: humidity,
           windSpeed: windSpeed,
           actionHint: hint,
-          weatherCode: weatherCode as int,
+          weatherCode: weatherCode,
           hourlyForecast: hourly,
           dailyForecast: daily,
         ));

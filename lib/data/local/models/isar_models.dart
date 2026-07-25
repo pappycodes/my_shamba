@@ -50,8 +50,9 @@ class AssetIsar {
   late String type; // 'livestock' or 'crop'
   late DateTime createdAt;
 
-  // Optional notes
+  // Optional notes & photo URL
   String? notes;
+  String? imageUrl;
 
   // Livestock specifics
   String? status;

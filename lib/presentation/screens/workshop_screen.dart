@@ -9,6 +9,9 @@ import '../bloc/auth_bloc.dart';
 import '../bloc/auth_state.dart';
 import 'auth_screen.dart';
 import '../widgets/add_supply_dialog.dart';
+import '../widgets/glass_card.dart';
+import '../widgets/shamba_background_wrapper.dart';
+import '../widgets/audio_guide_button.dart';
 
 class WorkshopScreen extends StatefulWidget {
   final String farmId;
@@ -37,52 +40,97 @@ class _WorkshopScreenState extends State<WorkshopScreen> with SingleTickerProvid
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.background,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
-        title: const Text('Workshop & Supplies'),
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: AppTheme.primary,
-          unselectedLabelColor: AppTheme.textSecondary,
-          indicatorColor: AppTheme.primary,
-          tabs: const [
-            Tab(text: 'Durable Tools', icon: Icon(Icons.build)),
-            Tab(text: 'Consumables', icon: Icon(Icons.inventory_2)),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        title: Row(
+          children: const [
+            Icon(Icons.build_rounded, color: Color(0xFFFCAB28), size: 28),
+            SizedBox(width: 8),
+            Text('Workshop & Inputs', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 20)),
           ],
         ),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 12.0),
+            child: AudioGuideButton(
+              textSwahili: 'Zana na vifaa vya shamba. Hapa unaweza kuona pembejeo na zana za kazi.',
+              textEnglish: 'Workshop and tools store. Track inventory and equipment.',
+              label: 'Sikia / Listen',
+            ),
+          ),
+        ],
       ),
-      body: BlocListener<SupplyBloc, SupplyState>(
-        listener: (context, state) {
-          if (state is SupplyError) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(state.message), backgroundColor: Colors.red),
-            );
-          }
-        },
-        child: BlocBuilder<SupplyBloc, SupplyState>(
-          builder: (context, state) {
-            if (state is SupplyLoading) return const Center(child: CircularProgressIndicator());
-            
-            if (state is SupplyLoaded) {
-              final durables = state.supplies.where((s) => s.category.toLowerCase() == 'tool' || s.category.toLowerCase() == 'durable').toList();
-              final consumables = state.supplies.where((s) => s.category.toLowerCase() == 'consumable').toList();
-
-              return TabBarView(
-                controller: _tabController,
-                children: [
-                  _buildListView(durables, isConsumable: false),
-                  _buildListView(consumables, isConsumable: true),
-                ],
+      body: ShambaBackgroundWrapper(
+        child: BlocListener<SupplyBloc, SupplyState>(
+          listener: (context, state) {
+            if (state is SupplyError) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(state.message), backgroundColor: Colors.red),
               );
             }
-            return const Center(child: Text('No supplies found.'));
           },
+          child: BlocBuilder<SupplyBloc, SupplyState>(
+            builder: (context, state) {
+              if (state is SupplyLoading) return const Center(child: CircularProgressIndicator());
+
+              if (state is SupplyLoaded) {
+                final durables = state.supplies.where((s) => s.category.toLowerCase() == 'tool' || s.category.toLowerCase() == 'durable').toList();
+                final consumables = state.supplies.where((s) => s.category.toLowerCase() == 'consumable' || s.category.toLowerCase() == 'input').toList();
+
+                return Column(
+                  children: [
+                    const SizedBox(height: 8),
+                    Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: TabBar(
+                        controller: _tabController,
+                        labelColor: Colors.white,
+                        unselectedLabelColor: Colors.white60,
+                        indicator: BoxDecoration(
+                          color: AppTheme.primary,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        tabs: const [
+                          Tab(text: 'Durable Tools'),
+                          Tab(text: 'Consumables'),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: TabBarView(
+                        controller: _tabController,
+                        children: [
+                          _buildListView(durables, isConsumable: false),
+                          _buildListView(consumables, isConsumable: true),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return const Center(child: Text('No supplies found.', style: TextStyle(color: Colors.white)));
+            },
+          ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: AppTheme.primary,
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'workshop_fab',
+        backgroundColor: const Color(0xFFFCAB28),
         onPressed: () => _showAddSupplyDialog(context),
-        child: const Icon(Icons.add, color: Colors.white),
+        icon: const Icon(Icons.add, color: Color(0xFF2A1800), size: 26),
+        label: const Text(
+          'Add Supply / Tool',
+          style: TextStyle(color: Color(0xFF2A1800), fontWeight: FontWeight.bold),
+        ),
       ),
     );
   }
@@ -121,8 +169,9 @@ class _WorkshopScreenState extends State<WorkshopScreen> with SingleTickerProvid
         final supply = supplies[index];
         final isLowInventory = isConsumable && supply.quantity < 5.0;
 
-        return Card(
+        return GlassCard(
           margin: const EdgeInsets.only(bottom: 12),
+          padding: EdgeInsets.zero,
           child: ListTile(
             leading: CircleAvatar(
               backgroundColor: isConsumable ? Colors.purple.shade100 : Colors.teal.shade100,

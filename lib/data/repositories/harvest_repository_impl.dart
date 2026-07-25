@@ -89,15 +89,19 @@ class HarvestRepositoryImpl implements HarvestRepository {
         await _isar.harvestLogIsars.put(local);
       });
 
-      // Remote write
-      await _firestore.collection('harvests').doc(syncId).set({
-        'farmId': entry.farmId,
-        'assetId': entry.assetId,
-        'assetName': entry.assetName,
-        'quantity': entry.quantity,
-        'type': entry.type,
-        'date': entry.date,
-      });
+      // Remote write (best-effort)
+      if (entry.farmId != 'guest') {
+        try {
+          await _firestore.collection('harvests').doc(syncId).set({
+            'farmId': entry.farmId,
+            'assetId': entry.assetId,
+            'assetName': entry.assetName,
+            'quantity': entry.quantity,
+            'type': entry.type,
+            'date': entry.date,
+          });
+        } catch (_) {}
+      }
       
       return const Right(null);
     } catch (e) {

@@ -35,6 +35,8 @@ dependencies:
   intl: ^0.20.2
   confetti: ^0.8.0
   timeline_tile: ^2.0.0
+  flutter_tts: ^4.2.0
+  image_picker: ^1.1.2
 
 dev_dependencies:
   flutter_test:
@@ -55,6 +57,7 @@ flutter:
   assets:
     - .env
     - assets/logo.png
+    - assets/shamba_bg.jpg
     - assets/kenya_political_units.csv
     - assets/crops_and_livestock.json
     - assets/crops_and_livestock_baselines.json

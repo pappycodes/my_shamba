@@ -7,6 +7,7 @@ abstract class AssetEntity extends Equatable {
   final String type; // 'livestock' or 'crop'
   final DateTime createdAt;
   final String? notes; // Optional notes for farmers
+  final String? imageUrl; // Optional custom photo URL or file path
 
   const AssetEntity({
     required this.id,
@@ -15,10 +16,11 @@ abstract class AssetEntity extends Equatable {
     required this.type,
     required this.createdAt,
     this.notes,
+    this.imageUrl,
   });
 
   @override
-  List<Object?> get props => [id, farmId, name, type, createdAt, notes];
+  List<Object?> get props => [id, farmId, name, type, createdAt, notes, imageUrl];
 }
 
 class LivestockEntity extends AssetEntity {
@@ -31,6 +33,7 @@ class LivestockEntity extends AssetEntity {
     required super.createdAt,
     required this.status,
     super.notes,
+    super.imageUrl,
   }) : super(type: 'livestock');
 
   @override
@@ -59,6 +62,7 @@ class CropEntity extends AssetEntity {
     this.isPruned = false,
     this.isHarvested = false,
     super.notes,
+    super.imageUrl,
   }) : super(type: 'crop');
 
   @override
@@ -73,4 +77,3 @@ class CropEntity extends AssetEntity {
         isHarvested
       ];
 }
-

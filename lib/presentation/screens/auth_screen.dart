@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
 import '../../core/theme/app_theme.dart';
 import '../screens/farm_setup_screen.dart';
+import '../widgets/glass_card.dart';
 import '../widgets/main_navigation_shell.dart';
+import '../widgets/shamba_background_wrapper.dart';
 import '../../domain/repositories/farm_repository.dart';
 import '../../injection_container.dart';
 
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key});
+  final bool initialIsLogin;
+  const AuthScreen({super.key, this.initialIsLogin = false});
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -24,212 +26,429 @@ class _AuthScreenState extends State<AuthScreen> {
   final _lastNameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
 
-  bool _isLogin = true;
+  late bool _isLogin;
+  bool _obscurePassword = true;
+  bool _agreeTerms = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _isLogin = widget.initialIsLogin;
+  }
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _passCtrl.dispose();
+    _firstNameCtrl.dispose();
+    _lastNameCtrl.dispose();
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        title: Text(
-          _isLogin ? "Login" : "Sign Up",
-          style: const TextStyle(color: Color(0xFF757575)),
-        ),
-      ),
-      body: SafeArea(
-        child: BlocListener<AuthBloc, AuthState>(
-          listener: (context, state) async {
-            if (state is AuthError) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
+      backgroundColor: const Color(0xFFF7FAF5),
+      body: ShambaBackgroundWrapper(
+        child: SafeArea(
+          child: BlocListener<AuthBloc, AuthState>(
+            listener: (context, state) async {
+              if (state is AuthError) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
                     content: Text(state.message),
-                    backgroundColor: AppTheme.primary),
-              );
-            } else if (state is Authenticated) {
-              // Check if user already has a farm registered
-              final farmRepo = sl<FarmRepository>();
-              final farmResult = await farmRepo.getFarm(state.user.id);
-
-              if (mounted) {
-                farmResult.fold(
-                  (failure) {
-                    // No farm found, go to setup
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) =>
-                              FarmSetupScreen(ownerId: state.user.id)),
-                    );
-                  },
-                  (farm) {
-                    // Farm exists, go to dashboard
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => MainNavigationShell(farmId: farm.id)),
-                    );
-                  },
+                    backgroundColor: Colors.red,
+                  ),
                 );
+              } else if (state is Authenticated) {
+                final farmRepo = sl<FarmRepository>();
+                final farmResult = await farmRepo.getFarm(state.user.id);
+
+                if (mounted) {
+                  farmResult.fold(
+                    (failure) {
+                      Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => FarmSetupScreen(ownerId: state.user.id),
+                        ),
+                      );
+                    },
+                    (farm) {
+                      Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => MainNavigationShell(farmId: farm.id),
+                        ),
+                      );
+                    },
+                  );
+                }
               }
-            }
-          },
-          child: SizedBox(
-            width: double.infinity,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    const SizedBox(height: 16),
-                    Image.asset('assets/logo.png', height: 80, width: 80),
-                    const SizedBox(height: 16),
-                    Text(
-                      _isLogin ? "Welcome Back" : "Register Account",
-                      style: const TextStyle(
-                        color: Colors.black,
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
+            },
+            child: Column(
+              children: [
+                // Top Navigation Anchor
+                _buildHeader(),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 480),
+                        child: GlassCard(
+                          padding: const EdgeInsets.all(24),
+                          color: Colors.white.withValues(alpha: 0.9),
+                          borderColor: AppTheme.primary.withValues(alpha: 0.2),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Title & Subtitle
+                              Text(
+                                _isLogin ? "Welcome Back" : "Cultivate Your Growth",
+                                style: const TextStyle(
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF191C1A),
+                                  letterSpacing: -0.5,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                _isLogin
+                                    ? "Sign in with your email and password to manage your shamba."
+                                    : "Join a community of digital farmers and start managing your land with precision.",
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: Color(0xFF42493E),
+                                  height: 1.4,
+                                ),
+                              ),
+                              const SizedBox(height: 24),
+
+                              // Dynamic Form Fields
+                              _buildForm(),
+
+                              const SizedBox(height: 24),
+
+                              // Bento Style Divider
+                              Row(
+                                children: const [
+                                  Expanded(child: Divider(color: Color(0xFFC2C9BB))),
+                                  Padding(
+                                    padding: EdgeInsets.symmetric(horizontal: 12),
+                                    child: Text(
+                                      'OR CONTINUE WITH',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF72796E),
+                                        letterSpacing: 1.0,
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(child: Divider(color: Color(0xFFC2C9BB))),
+                                ],
+                              ),
+                              const SizedBox(height: 20),
+
+                              // Social Provider Buttons
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _buildSocialButton(
+                                      icon: Icons.g_mobiledata_rounded,
+                                      label: 'Google',
+                                      onTap: () {},
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: _buildSocialButton(
+                                      icon: Icons.apple,
+                                      label: 'Apple',
+                                      onTap: () {},
+                                    ),
+                                  ),
+                                ],
+                              ),
+
+                              const SizedBox(height: 24),
+
+                              // Toggle Login / Sign Up Mode
+                              Center(
+                                child: GestureDetector(
+                                  onTap: () => setState(() => _isLogin = !_isLogin),
+                                  child: RichText(
+                                    text: TextSpan(
+                                      style: const TextStyle(fontSize: 14, color: Color(0xFF42493E)),
+                                      children: [
+                                        TextSpan(
+                                          text: _isLogin
+                                              ? "Don't have an account? "
+                                              : "Already have an account? ",
+                                        ),
+                                        TextSpan(
+                                          text: _isLogin ? "Sign up" : "Log in",
+                                          style: const TextStyle(
+                                            color: AppTheme.primary,
+                                            fontWeight: FontWeight.bold,
+                                            decoration: TextDecoration.underline,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _isLogin
-                          ? "Sign in with your email and password"
-                          : "Complete your details to join my_shamba",
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Color(0xFF757575)),
-                    ),
-                    SizedBox(height: MediaQuery.of(context).size.height * 0.05),
-                    _buildForm(),
-                    const SizedBox(height: 20),
-                    TextButton(
-                      onPressed: () => setState(() => _isLogin = !_isLogin),
-                      child: Text(
-                        _isLogin
-                            ? 'Create an account'
-                            : 'Already have an account? Login',
-                        style: const TextStyle(color: Color(0xFF2E7D32)),
-                        ),
-                        ),
-                        const SizedBox(height: 20),
-                        const Text(
-                        "By continuing your confirm that you agree \nwith our Term and Condition",
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Color(0xFF757575)),
-                        ),
-                        const SizedBox(height: 20),
-                        ],
-                        ),
-                        ),
-                        ),
-                        ),
-                        ),
-                        ),
-                        );
-                        }
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
-                        Widget _buildForm() {
-                        return Form(
-                        child: Column(
-                        children: [
-                        if (!_isLogin) ...[
-                        _buildTextField(
-                        controller: _firstNameCtrl,
-                        hint: "Enter your first name",
-                        label: "First Name",
-                        icon: userIcon,
-                        ),
-                        const SizedBox(height: 24),
-                        _buildTextField(
-                        controller: _lastNameCtrl,
-                        hint: "Enter your last name",
-                        label: "Last Name",
-                        icon: userIcon,
-                        ),
-                        const SizedBox(height: 24),
-                        _buildTextField(
-                        controller: _phoneCtrl,
-                        hint: "Enter your phone number",
-                        label: "Phone Number",
-                        icon: phoneIcon,
-                        keyboardType: TextInputType.phone,
-                        ),
-                        const SizedBox(height: 24),
-                        ],
-                        _buildTextField(
-                        controller: _emailCtrl,
-                        hint: "Enter your email",
-                        label: "Email",
-                        icon: emailIcon,
-                        keyboardType: TextInputType.emailAddress,
-                        ),
-                        const SizedBox(height: 24),
-                        _buildTextField(
-                        controller: _passCtrl,
-                        hint: "Enter your password",
-                        label: "Password",
-                        icon: lockIcon,
-                        obscureText: true,
-                        ),
-                        const SizedBox(height: 32),
-                        BlocBuilder<AuthBloc, AuthState>(
-                        builder: (context, state) {
-                        if (state is AuthLoading) {
-                        return const Center(child: CircularProgressIndicator(color: Color(0xFF2E7D32)));
-                        }
-                        return ElevatedButton(
-                        onPressed: _onAction,
-                        style: ElevatedButton.styleFrom(
-                        elevation: 0,
-                        backgroundColor: const Color(0xFF2E7D32),
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(double.infinity, 48),
-                        shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.all(Radius.circular(16)),
-                        ),
-                        ),
-                        child: Text(_isLogin ? "Continue" : "Sign Up"),
-                        );
-                        },
-                        ),
-                        ],
-                        ),
-                        );
-                        }
+  Widget _buildHeader() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.75),
+        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: const [
+              Icon(Icons.agriculture_rounded, color: AppTheme.primary, size: 28),
+              SizedBox(width: 8),
+              Text(
+                'My Shamba',
+                style: TextStyle(
+                  color: AppTheme.primary,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                ),
+              ),
+            ],
+          ),
+          IconButton(
+            icon: const Icon(Icons.close_rounded, color: Color(0xFF42493E)),
+            onPressed: () => Navigator.maybePop(context),
+          ),
+        ],
+      ),
+    );
+  }
 
-                        Widget _buildTextField({
-                        required TextEditingController controller,
-                        required String hint,
-                        required String label,
-                        required String icon,
-                        bool obscureText = false,
-                        TextInputType keyboardType = TextInputType.text,
-                        }) {
-                        return TextFormField(
-                        controller: controller,
-                        obscureText: obscureText,
-                        keyboardType: keyboardType,
-                        decoration: InputDecoration(
-                        hintText: hint,
-                        labelText: label,
-                        floatingLabelBehavior: FloatingLabelBehavior.always,
-                        hintStyle: const TextStyle(color: Color(0xFF757575)),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                        suffixIcon: Padding(
-                        padding: const EdgeInsets.all(12.0),
-                        child: SvgPicture.string(icon),
-                        ),
-                        border: authOutlineInputBorder,
-                        enabledBorder: authOutlineInputBorder,
-                        focusedBorder: authOutlineInputBorder.copyWith(
-                        borderSide: const BorderSide(color: Color(0xFF2E7D32)),
-                        ),
-                        ),
-                        );
-                        }
+  Widget _buildForm() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!_isLogin) ...[
+          // First Name
+          _buildInputField(
+            label: "First Name",
+            hint: "John",
+            controller: _firstNameCtrl,
+            icon: Icons.person_outline_rounded,
+          ),
+          const SizedBox(height: 16),
+          // Last Name
+          _buildInputField(
+            label: "Last Name",
+            hint: "Doe",
+            controller: _lastNameCtrl,
+            icon: Icons.person_outline_rounded,
+          ),
+          const SizedBox(height: 16),
+          // Phone Number
+          _buildInputField(
+            label: "Phone Number",
+            hint: "+254 700 000000",
+            controller: _phoneCtrl,
+            icon: Icons.phone_outlined,
+            keyboardType: TextInputType.phone,
+          ),
+          const SizedBox(height: 16),
+        ],
+        // Email Address
+        _buildInputField(
+          label: "Email Address",
+          hint: "john@myshamba.com",
+          controller: _emailCtrl,
+          icon: Icons.mail_outline_rounded,
+          keyboardType: TextInputType.emailAddress,
+        ),
+        const SizedBox(height: 16),
+        // Password Field
+        _buildInputField(
+          label: "Password",
+          hint: "••••••••",
+          controller: _passCtrl,
+          icon: Icons.lock_outline_rounded,
+          obscureText: _obscurePassword,
+          suffixIcon: IconButton(
+            icon: Icon(
+              _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+              color: const Color(0xFF72796E),
+              size: 20,
+            ),
+            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+          ),
+        ),
+        if (!_isLogin) ...[
+          const SizedBox(height: 14),
+          // Terms & Conditions Checkbox
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                height: 24,
+                width: 24,
+                child: Checkbox(
+                  value: _agreeTerms,
+                  activeColor: AppTheme.primary,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                  onChanged: (val) => setState(() => _agreeTerms = val ?? true),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  "I agree to the Terms and Conditions and Privacy Policy.",
+                  style: TextStyle(fontSize: 12, color: Color(0xFF42493E)),
+                ),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 24),
+        // Submit Button
+        BlocBuilder<AuthBloc, AuthState>(
+          builder: (context, state) {
+            if (state is AuthLoading) {
+              return Container(
+                height: 52,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: AppTheme.primary,
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                child: const Center(
+                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                ),
+              );
+            }
+            return ElevatedButton(
+              onPressed: (_agreeTerms || _isLogin) ? _onAction : null,
+              style: ElevatedButton.styleFrom(
+                elevation: 3,
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(double.infinity, 52),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+                shadowColor: AppTheme.primary.withValues(alpha: 0.35),
+              ),
+              child: Text(
+                _isLogin ? "Sign In" : "Create Account",
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
 
+  Widget _buildInputField({
+    required String label,
+    required String hint,
+    required TextEditingController controller,
+    required IconData icon,
+    bool obscureText = false,
+    TextInputType keyboardType = TextInputType.text,
+    Widget? suffixIcon,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+            color: Color(0xFF191C1A),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFFEDF1EB),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: TextField(
+            controller: controller,
+            obscureText: obscureText,
+            keyboardType: keyboardType,
+            style: const TextStyle(fontSize: 15, color: Color(0xFF191C1A)),
+            decoration: InputDecoration(
+              hintText: hint,
+              hintStyle: const TextStyle(color: Color(0xFF72796E), fontSize: 14),
+              prefixIcon: Icon(icon, color: const Color(0xFF72796E), size: 20),
+              suffixIcon: suffixIcon,
+              border: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSocialButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          border: Border.all(color: const Color(0xFFC2C9BB)),
+          borderRadius: BorderRadius.circular(14),
+          color: Colors.white.withValues(alpha: 0.8),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: const Color(0xFF191C1A), size: 22),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+                color: Color(0xFF191C1A),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   void _onAction() {
     if (_isLogin) {
@@ -246,20 +465,3 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 }
-
-const authOutlineInputBorder = OutlineInputBorder(
-  borderSide: BorderSide(color: Color(0xFF757575)),
-  borderRadius: BorderRadius.all(Radius.circular(100)),
-);
-
-// Icons from user snippet and standard placeholders
-const userIcon =
-    '''<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M14.8331 14.6608C14.6271 14.9179 14.3055 15.0713 13.9729 15.0713H2.02715C1.69446 15.0713 1.37287 14.9179 1.16692 14.6608C0.972859 14.4191 0.906322 14.1271 0.978404 13.8382C1.77605 10.6749 4.66327 8.46512 8.0004 8.46512C11.3367 8.46512 14.2239 10.6749 15.0216 13.8382C15.0937 14.1271 15.0271 14.4191 14.8331 14.6608ZM4.62208 4.23295C4.62208 2.41197 6.13737 0.929467 8.0004 0.929467C9.86263 0.929467 11.3779 2.41197 11.3779 4.23295C11.3779 6.0547 9.86263 7.53565 8.0004 7.53565C6.13737 7.53565 4.62208 6.0547 4.62208 4.23295ZM15.9444 13.6159C15.2283 10.7748 13.0231 8.61461 10.2571 7.84315C11.4983 7.09803 12.3284 5.75882 12.3284 4.23295C12.3284 1.89921 10.387 0 8.0004 0C5.613 0 3.67155 1.89921 3.67155 4.23295C3.67155 5.75882 4.50168 7.09803 5.7429 7.84315C2.97688 8.61461 0.771665 10.7748 0.0556038 13.6159C-0.0861827 14.179 0.0460985 14.7692 0.419179 15.2332C0.808894 15.7212 1.39584 16 2.02715 16H13.9729C14.6042 16 15.1911 15.7212 15.5808 15.2332C15.9539 14.7692 16.0862 14.179 15.9444 13.6159Z" fill="#626262"/></svg>''';
-const phoneIcon =
-    '''<svg width="11" height="18" viewBox="0 0 11 18" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M6.33333 15.0893C6.33333 15.5588 5.96 15.9384 5.5 15.9384C5.04 15.9384 4.66667 15.5588 4.66667 15.0893C4.66667 14.6197 5.04 14.2402 5.5 14.2402C5.96 14.2402 6.33333 14.6197 6.33333 15.0893ZM6.83333 2.63135C6.83333 2.91325 6.61 3.14081 6.33333 3.14081H4.66667C4.39 3.14081 4.16667 2.91325 4.16667 2.63135C4.16667 2.34945 4.39 2.12274 4.66667 2.12274H6.33333C6.61 2.12274 6.83333 2.34945 6.83333 2.63135ZM10 15.7923C10 16.4479 9.47667 16.9819 8.83333 16.9819H2.16667C1.52333 16.9819 1 16.4479 1 15.7923V2.2068C1 1.55215 1.52333 1.01807 2.16667 1.01807H8.83333C9.47667 1.01807 10 1.55215 10 2.2068V15.7923ZM8.83333 0H2.16667C0.971667 0 0 0.990047 0 2.2068V15.7923C0 17.01 0.971667 18 2.16667 18H8.83333C10.0283 18 11 17.01 11 15.7923V2.2068C11 0.990047 10.0283 0 8.83333 0Z" fill="#626262"/></svg>''';
-const locationPointIcon =
-    '''<svg width="15" height="18" viewBox="0 0 15 18" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M7.5 9.3384C6.38263 9.3384 5.47303 8.42383 5.47303 7.30037C5.47303 6.17691 6.38263 5.26235 7.5 5.26235C8.61737 5.26235 9.52697 6.17691 9.52697 7.30037C9.52697 8.42383 8.61737 9.3384 7.5 9.3384ZM7.5 4.24334C5.82437 4.24334 4.45955 5.61476 4.45955 7.30037C4.45955 8.98599 5.82437 10.3574 7.5 10.3574C9.17563 10.3574 10.5405 8.98599 10.5405 7.30037C10.5405 5.61476 9.17563 4.24334 7.5 4.24334ZM12.0894 12.1551L7.5 16.7695L2.9106 12.1551C0.380268 9.61098 0.380268 5.47125 2.9106 2.92711C4.17577 1.6542 5.83704 1.01816 7.5 1.01816C9.16212 1.01816 10.8242 1.65505 12.0894 2.92711C14.6197 5.47125 14.6197 9.61098 12.0894 12.1551ZM12.8064 2.20616C9.88 -0.735387 5.12 -0.735387 2.19356 2.20616C-0.731187 5.14771 -0.731187 9.93452 2.19356 12.8761L7.1419 17.8505C7.24072 17.9507 7.37078 18 7.5 18C7.62922 18 7.75928 17.9507 7.8581 17.8505L12.8064 12.8761C15.7312 9.93452 15.7312 5.14771 12.8064 2.20616Z" fill="#626262"/></svg>''';
-const emailIcon =
-    '''<svg width="18" height="14" viewBox="0 0 18 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M16 0H2C0.9 0 0 0.9 0 2V12C0 13.1 0.9 14 2 14H16C17.1 14 18 13.1 18 12V2C18 0.9 17.1 0 16 0ZM16 2L9 6.5L2 2H16ZM16 12H2V4L9 8.5L16 4V12Z" fill="#626262"/></svg>''';
-const lockIcon =
-    '''<svg width="14" height="18" viewBox="0 0 14 18" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 6H11V4C11 1.79 9.21 0 7 0C4.79 0 3 1.79 3 4V6H2C0.9 6 0 6.9 0 8V16C0 17.1 0.9 18 2 18H12C13.1 18 14 17.1 14 16V8C14 6.9 13.1 6 12 6ZM5 4C5 2.9 5.9 2 7 2C8.1 2 9 2.9 9 4V6H5V4ZM12 16H2V8H12V16ZM7 10C5.9 10 5 10.9 5 12C5 13.1 5.9 14 7 14C8.1 14 9 13.1 9 12C9 10.9 8.1 10 7 10Z" fill="#626262"/></svg>''';

@@ -15,6 +15,7 @@ class _AddLedgerEntryDialogState extends State<AddLedgerEntryDialog> {
   final _descCtrl = TextEditingController();
   final _partyCtrl = TextEditingController();
   String _selectedCategory = 'Income';
+  String? _errorText;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +24,19 @@ class _AddLedgerEntryDialogState extends State<AddLedgerEntryDialog> {
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_errorText != null) ...[
+              Container(
+                padding: const EdgeInsets.all(8),
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(_errorText!, style: TextStyle(color: Colors.red.shade700, fontSize: 13)),
+              ),
+            ],
             DropdownButtonFormField<String>(
               initialValue: _selectedCategory,
               items: const [
@@ -36,20 +49,20 @@ class _AddLedgerEntryDialogState extends State<AddLedgerEntryDialog> {
             const SizedBox(height: 16),
             TextField(
               controller: _amountCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Amount (KES)'),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Amount (KES)', hintText: 'e.g. 1500'),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _descCtrl,
               decoration: const InputDecoration(
-                  labelText: 'Description (e.g. Sales, Wages)'),
+                  labelText: 'Description (e.g. Milk Sales, Worker Wages)'),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _partyCtrl,
               decoration: const InputDecoration(
-                  labelText: 'Associated Person (e.g. Worker name, Buyer)'),
+                  labelText: 'Associated Person (e.g. Buyer, Supplier)'),
             ),
           ],
         ),
@@ -60,21 +73,28 @@ class _AddLedgerEntryDialogState extends State<AddLedgerEntryDialog> {
             child: const Text('Cancel')),
         ElevatedButton(
           onPressed: () {
-            final amount = double.tryParse(_amountCtrl.text) ?? 0.0;
-            if (amount <= 0 || _descCtrl.text.isEmpty) return;
+            final amount = double.tryParse(_amountCtrl.text.trim());
+            if (amount == null || amount <= 0) {
+              setState(() => _errorText = 'Please enter a valid amount greater than 0');
+              return;
+            }
+            if (_descCtrl.text.trim().isEmpty) {
+              setState(() => _errorText = 'Please provide a transaction description');
+              return;
+            }
 
             context.read<LedgerBloc>().add(AddEntry(
                   farmId: widget.farmId,
                   amount: amount,
                   category: _selectedCategory,
-                  description: _descCtrl.text,
+                  description: _descCtrl.text.trim(),
                   date: DateTime.now(),
-                  associatedParty: _partyCtrl.text,
+                  associatedParty: _partyCtrl.text.trim(),
                 ));
 
             Navigator.pop(context);
           },
-          child: const Text('Save'),
+          child: const Text('Save Transaction'),
         )
       ],
     );

@@ -34,6 +34,8 @@ import 'presentation/bloc/calendar_bloc.dart';
 
 import 'core/services/notification_service.dart';
 import 'core/services/diary_service.dart';
+import 'core/services/sync_service.dart';
+import 'core/services/audio_guide_service.dart';
 
 final sl = GetIt.instance;
 
@@ -43,6 +45,8 @@ Future<void> init() async {
   await notificationService.init();
   sl.registerLazySingleton(() => notificationService);
   sl.registerLazySingleton(() => DiaryService(sl()));
+  sl.registerLazySingleton(() => SyncService(sl(), sl()));
+  sl.registerLazySingleton(() => AudioGuideService());
 
   // Local Database (Isar)
   final dir = await getApplicationDocumentsDirectory();

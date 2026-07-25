@@ -28,6 +28,7 @@ class AssetRepositoryImpl implements AssetRepository {
               createdAt: e.createdAt,
               status: e.status ?? 'Unknown',
               notes: e.notes,
+              imageUrl: e.imageUrl,
             );
           } else {
             return CropEntity(
@@ -37,6 +38,7 @@ class AssetRepositoryImpl implements AssetRepository {
               createdAt: e.createdAt,
               variety: e.variety ?? 'Unknown',
               notes: e.notes,
+              imageUrl: e.imageUrl,
               isPlanted: e.isPlanted,
               isWeeded: e.isWeeded,
               isFumigated: e.isFumigated,
@@ -64,6 +66,7 @@ class AssetRepositoryImpl implements AssetRepository {
         ..type = asset.type
         ..createdAt = asset.createdAt
         ..notes = asset.notes
+        ..imageUrl = asset.imageUrl
         ..status = asset is LivestockEntity ? asset.status : null
         ..variety = asset is CropEntity ? asset.variety : null
         ..isPlanted = asset is CropEntity ? asset.isPlanted : false
@@ -79,23 +82,30 @@ class AssetRepositoryImpl implements AssetRepository {
         await _isar.assetIsars.put(newLocalAsset);
       });
 
-      // Remote write
-      await _firestore.collection('farms').doc(asset.farmId).collection('assets').doc(syncId).set({
-        'name': asset.name,
-        'type': asset.type,
-        'createdAt': asset.createdAt,
-        'notes': asset.notes,
-        if (asset is LivestockEntity) 'status': asset.status,
-        if (asset is CropEntity) ...{
-          'variety': asset.variety,
-          'isPlanted': asset.isPlanted,
-          'isWeeded': asset.isWeeded,
-          'isFumigated': asset.isFumigated,
-          'isTopDressed': asset.isTopDressed,
-          'isPruned': asset.isPruned,
-          'isHarvested': asset.isHarvested,
+      // Remote write (best effort, catch errors so local save always succeeds)
+      if (asset.farmId != 'guest') {
+        try {
+          await _firestore.collection('farms').doc(asset.farmId).collection('assets').doc(syncId).set({
+            'name': asset.name,
+            'type': asset.type,
+            'createdAt': asset.createdAt,
+            'notes': asset.notes,
+            'imageUrl': asset.imageUrl,
+            if (asset is LivestockEntity) 'status': asset.status,
+            if (asset is CropEntity) ...{
+              'variety': asset.variety,
+              'isPlanted': asset.isPlanted,
+              'isWeeded': asset.isWeeded,
+              'isFumigated': asset.isFumigated,
+              'isTopDressed': asset.isTopDressed,
+              'isPruned': asset.isPruned,
+              'isHarvested': asset.isHarvested,
+            }
+          });
+        } catch (_) {
+          // Ignore network/permission error on remote write so local asset persists
         }
-      });
+      }
 
       return const Right(null);
     } catch (e) {

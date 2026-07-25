@@ -11,6 +11,13 @@ import '../bloc/auth_state.dart';
 import '../bloc/harvest_bloc.dart';
 import '../bloc/asset_bloc.dart';
 import '../../domain/entities/harvest_entry.dart';
+import '../../core/services/sync_service.dart';
+import '../../core/services/audio_feedback_service.dart';
+import '../../injection_container.dart';
+import '../widgets/shamba_background_wrapper.dart';
+import '../widgets/audio_guide_button.dart';
+import '../widgets/harvest_progress_gauge.dart';
+import '../widgets/glass_card.dart';
 import 'auth_screen.dart';
 
 class HarvestHubScreen extends StatefulWidget {
@@ -97,8 +104,8 @@ class _HarvestHubScreenState extends State<HarvestHubScreen> {
       )));
     }
 
-    // Rich Haptic Feedback on successful save
-    HapticFeedback.heavyImpact();
+    // Rich Haptic & Audio Sound Cue Feedback on successful save
+    AudioFeedbackService.playSuccessSaveCue('Maziwa na Mayai');
     _confettiController.play();
 
     setState(() {
@@ -120,12 +127,12 @@ class _HarvestHubScreenState extends State<HarvestHubScreen> {
   }
 
   void _addQuantity(Function(double) updater, double val) {
-    HapticFeedback.lightImpact();
+    AudioFeedbackService.playAddLogCue('Maziwa');
     updater(val);
   }
 
   void _addEggQuantity(int val) {
-    HapticFeedback.lightImpact();
+    AudioFeedbackService.playAddLogCue('Mayai');
     setState(() => _eggQuantity += val);
   }
 
@@ -147,51 +154,131 @@ class _HarvestHubScreenState extends State<HarvestHubScreen> {
           }
 
           return Scaffold(
-            backgroundColor: AppTheme.background,
+            backgroundColor: Colors.transparent,
             appBar: AppBar(
-              title: const Text('Daily Harvest Hub'),
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              foregroundColor: Colors.white,
+              iconTheme: const IconThemeData(color: Colors.white),
+              title: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: const [
+                    Icon(Icons.agriculture_rounded, color: Color(0xFFFCAB28), size: 22),
+                    SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Daily Harvest Hub',
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               leading: IconButton(
-                icon: const Icon(Icons.menu),
+                icon: const Icon(Icons.menu, color: Colors.white),
                 onPressed: () => Scaffold.of(context).openDrawer(),
               ),
               actions: [
                 IconButton(
-                  icon: const Icon(Icons.cloud_done, color: AppTheme.success),
-                  onPressed: () {
+                  icon: const Icon(Icons.cloud_sync, color: Colors.white),
+                  tooltip: 'Sync Offline Data',
+                  onPressed: () async {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('All data synced to Cloud.')),
+                      const SnackBar(content: Text('Syncing offline data to Cloud...')),
                     );
+                    final result = await sl<SyncService>().syncLocalChanges();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(result.totalSynced > 0
+                              ? 'Synced ${result.totalSynced} items to Cloud ☁️'
+                              : 'All data is up to date ☁️'),
+                          backgroundColor: AppTheme.success,
+                        ),
+                      );
+                    }
                   },
                 ),
               ],
             ),
-            body: Stack(
-              children: [
-                SingleChildScrollView(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Howdy Farmer!',
-                        style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 16),
+            body: ShambaBackgroundWrapper(
+              child: Stack(
+                children: [
+                  SingleChildScrollView(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: const [
+                            Expanded(
+                              child: Text(
+                                'Habari Mkulima! 👨‍🌾',
+                                style: TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.white,
+                                  shadows: [
+                                    Shadow(color: Colors.black54, blurRadius: 8, offset: Offset(0, 2)),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            AudioGuideButton(
+                              textSwahili: 'Karibu my shamba! Hapa unaweza kupima maziwa, kuangalia hali ya hewa, na kusajili mazao yako.',
+                              textEnglish: 'Welcome to my shamba! Here you can log daily milk, check weather forecasts, and register your crops.',
+                              label: 'Sikia / Listen',
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
 
-                      WeatherWidget(ward: wardName),
+                        WeatherWidget(ward: wardName),
 
-                      const SizedBox(height: 16),
-                      _buildStreakWidget(),
+                        const SizedBox(height: 16),
 
-                      const SizedBox(height: 16),
-                      _buildAlertsCarousel(),
+                        HarvestProgressGauge(
+                          currentMilk: _morningMilkQuantityL + _afternoonMilkQuantityL + _eveningMilkQuantityL,
+                          currentEggs: _eggQuantity.toDouble(),
+                        ),
 
-                      const SizedBox(height: 24),
-                      const Text(
-                        'Quick Log',
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 12),
+                        const SizedBox(height: 16),
+                        _buildStreakWidget(),
+
+                        const SizedBox(height: 24),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: const [
+                            Expanded(
+                              child: Text(
+                                'Pima Maziwa & Mayai / Quick Log',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.white,
+                                  shadows: [
+                                    Shadow(color: Colors.black54, blurRadius: 8, offset: Offset(0, 2)),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            SizedBox(width: 8),
+                            AudioGuideButton(
+                              textSwahili: 'Bonyeza alama ya kujumlisha au kupunguza kupima maziwa au mayai ya leo.',
+                              textEnglish: 'Tap plus or minus to quickly log today milk or eggs.',
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
                       
                       _buildCowSelector(),
 
@@ -280,7 +367,8 @@ class _HarvestHubScreenState extends State<HarvestHubScreen> {
                 ),
               ],
             ),
-          );
+          ),
+        );
         },
       ),
     );
@@ -293,20 +381,22 @@ class _HarvestHubScreenState extends State<HarvestHubScreen> {
           final cows = state.assets.where((a) => a.type == 'livestock').toList();
           if (cows.isEmpty) return const Text('No cows found. Add one in Registry.', style: TextStyle(color: Colors.red, fontSize: 12));
           
-          return DropdownButtonFormField<String>(
-            initialValue: _selectedCowId,
-            hint: const Text('Select Cow to Log Milk'),
-            items: cows.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))).toList(),
-            onChanged: (val) {
-              final cow = cows.firstWhere((c) => c.id == val);
-              setState(() {
-                _selectedCowId = val;
-                _selectedCowName = cow.name;
-              });
-            },
-            decoration: const InputDecoration(
-              contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+          return GlassCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: _selectedCowId,
+                isExpanded: true,
+                hint: const Text('Select Cow to Log Milk', style: TextStyle(fontWeight: FontWeight.bold)),
+                items: cows.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name, style: const TextStyle(fontWeight: FontWeight.bold)))).toList(),
+                onChanged: (val) {
+                  final cow = cows.firstWhere((c) => c.id == val);
+                  setState(() {
+                    _selectedCowId = val;
+                    _selectedCowName = cow.name;
+                  });
+                },
+              ),
             ),
           );
         }
@@ -316,33 +406,46 @@ class _HarvestHubScreenState extends State<HarvestHubScreen> {
   }
 
   Widget _buildStreakWidget() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.primary, width: 2),
-      ),
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
+      color: AppTheme.primary.withValues(alpha: 0.88),
+      borderColor: Colors.white.withValues(alpha: 0.4),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.local_fire_department, color: AppTheme.primary, size: 36),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('$_streakCount Day Streak!', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppTheme.primary)),
-                  const Text('Keep it up!', style: TextStyle(color: AppTheme.textSecondary)),
-                ],
-              ),
-            ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.local_fire_department_rounded, color: Color(0xFFFFB956), size: 24),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        '${_streakCount > 0 ? _streakCount : 5} Day Harvest Streak!',
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Consistency is key to a bountiful farm.',
+                  style: TextStyle(fontSize: 13, color: Colors.white70, fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
           ),
           Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: AppTheme.primary.withValues(alpha: 0.1), shape: BoxShape.circle),
-            child: const Icon(Icons.trending_up, color: AppTheme.primary),
+            height: 52,
+            width: 52,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.2),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.emoji_events_rounded, color: Colors.white, size: 28),
           ),
         ],
       ),
@@ -350,31 +453,110 @@ class _HarvestHubScreenState extends State<HarvestHubScreen> {
   }
 
   Widget _buildAlertsCarousel() {
-    return SizedBox(
-      height: 80,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          _buildAlertCard('⚠️ Cow Mary is 3 days away from calving!', AppTheme.warningDark),
-          _buildAlertCard('💉 Vaccine due for Batch B Broilers', Colors.blue.shade700),
-          _buildAlertCard('💧 Low inventory: Dairy Meal (2 bags left)', Colors.red.shade600),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: const [
+            Text(
+              'SMART FARM ALERTS',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+                letterSpacing: 1.1,
+                shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+              ),
+            ),
+            Text(
+              'View All',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+                decoration: TextDecoration.underline,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 84,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              _buildAlertCardItem(
+                icon: Icons.vaccines_rounded,
+                title: 'Vaccination Alert',
+                message: 'Daisy (Cow #01) is due for her annual FMD shot tomorrow.',
+                color: Colors.red,
+              ),
+              _buildAlertCardItem(
+                icon: Icons.inventory_2_rounded,
+                title: 'Low Feed Stock',
+                message: 'Dairy Meal is below 10kg. Schedule a restock.',
+                color: Colors.amber.shade800,
+              ),
+              _buildAlertCardItem(
+                icon: Icons.health_and_safety_rounded,
+                title: 'Health Check',
+                message: 'Poultry water consumption is optimal today.',
+                color: AppTheme.primary,
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _buildAlertCard(String message, Color color) {
-    return Container(
+  Widget _buildAlertCardItem({
+    required IconData icon,
+    required String title,
+    required String message,
+    required Color color,
+  }) {
+    return GlassCard(
       margin: const EdgeInsets.only(right: 12),
-      padding: const EdgeInsets.all(16),
-      width: 280,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
-      ),
-      child: Center(
-        child: Text(message, style: TextStyle(color: color, fontWeight: FontWeight.bold), maxLines: 2, overflow: TextOverflow.ellipsis),
+      padding: const EdgeInsets.all(12),
+      color: Colors.white.withValues(alpha: 0.85),
+      borderColor: color.withValues(alpha: 0.4),
+      child: SizedBox(
+        width: 270,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: color, size: 22),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF171D17)),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    message,
+                    style: const TextStyle(fontSize: 11, color: Color(0xFF42493E)),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -387,30 +569,84 @@ class _HarvestHubScreenState extends State<HarvestHubScreen> {
     required Function(double) onAdd,
     required VoidCallback onRemove,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: AppTheme.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.grey.shade300)),
+    return GlassCard(
+      padding: const EdgeInsets.all(12),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)), child: Icon(icon, size: 32)),
-          const SizedBox(width: 16),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)),
+            child: Icon(icon, size: 24),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-                const SizedBox(height: 8),
-                Row(
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                const SizedBox(height: 6),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
+                  runSpacing: 4,
                   children: [
-                    IconButton(icon: const Icon(Icons.remove_circle_outline), onPressed: onRemove, color: AppTheme.textSecondary),
-                    Text(quantity.toStringAsFixed(2), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                    IconButton(icon: const Icon(Icons.add_circle_outline), onPressed: () => onAdd(0.1), color: AppTheme.primary),
-                    const Spacer(),
-                    Wrap(
-                      spacing: 4,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        ActionChip(label: const Text('+1L'), onPressed: () => onAdd(1.0), backgroundColor: Colors.grey.shade100, labelStyle: const TextStyle(fontSize: 12)),
-                        ActionChip(label: const Text('+0.5L'), onPressed: () => onAdd(0.5), backgroundColor: Colors.grey.shade100, labelStyle: const TextStyle(fontSize: 12)),
+                        IconButton(
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                          icon: const Icon(Icons.remove_circle_outline, size: 22),
+                          onPressed: onRemove,
+                          color: AppTheme.textSecondary,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                          child: Text(
+                            quantity.toStringAsFixed(1),
+                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        IconButton(
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                          icon: const Icon(Icons.add_circle_outline, size: 22),
+                          onPressed: () => onAdd(0.1),
+                          color: AppTheme.primary,
+                        ),
+                      ],
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ActionChip(
+                          label: const Text('+0.1L'),
+                          onPressed: () => onAdd(0.1),
+                          backgroundColor: Colors.white.withValues(alpha: 0.7),
+                          padding: EdgeInsets.zero,
+                          labelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        const SizedBox(width: 4),
+                        ActionChip(
+                          label: const Text('+1L'),
+                          onPressed: () => onAdd(1.0),
+                          backgroundColor: AppTheme.primary.withValues(alpha: 0.15),
+                          padding: EdgeInsets.zero,
+                          labelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primary),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        const SizedBox(width: 4),
+                        ActionChip(
+                          label: const Text('+5L'),
+                          onPressed: () => onAdd(5.0),
+                          backgroundColor: AppTheme.primary,
+                          padding: EdgeInsets.zero,
+                          labelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
+                          visualDensity: VisualDensity.compact,
+                        ),
                       ],
                     ),
                   ],
@@ -424,37 +660,86 @@ class _HarvestHubScreenState extends State<HarvestHubScreen> {
   }
 
   Widget _buildEggLogCard() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: AppTheme.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.grey.shade300)),
+    return GlassCard(
+      padding: const EdgeInsets.all(12),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: Colors.brown.shade100, borderRadius: BorderRadius.circular(8)), child: const Icon(Icons.egg, size: 32)),
-          const SizedBox(width: 16),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: Colors.brown.shade100, borderRadius: BorderRadius.circular(8)),
+            child: const Icon(Icons.egg, size: 24),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Collected Eggs', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-                const SizedBox(height: 8),
-                Row(
+                const Text('Egg Harvest', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                const SizedBox(height: 6),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
+                  runSpacing: 4,
                   children: [
-                    IconButton(
-                      icon: const Icon(Icons.remove_circle_outline), 
-                      onPressed: () {
-                        HapticFeedback.lightImpact();
-                        setState(() => _eggQuantity = _eggQuantity > 0 ? _eggQuantity - 1 : 0);
-                      }, 
-                      color: AppTheme.textSecondary
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                          icon: const Icon(Icons.remove_circle_outline, size: 22),
+                          onPressed: () {
+                            HapticFeedback.lightImpact();
+                            setState(() => _eggQuantity = _eggQuantity > 0 ? _eggQuantity - 1 : 0);
+                          },
+                          color: AppTheme.textSecondary,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6.0),
+                          child: Text('$_eggQuantity Pcs', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.accent)),
+                        ),
+                        IconButton(
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                          icon: const Icon(Icons.add_circle_outline, size: 22),
+                          onPressed: () => _addEggQuantity(1),
+                          color: AppTheme.accent,
+                        ),
+                      ],
                     ),
-                    Text('$_eggQuantity', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                    IconButton(
-                      icon: const Icon(Icons.add_circle_outline), 
-                      onPressed: () => _addEggQuantity(1), 
-                      color: AppTheme.primary
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ActionChip(
+                          label: const Text('+1'),
+                          onPressed: () => _addEggQuantity(1),
+                          backgroundColor: Colors.white.withValues(alpha: 0.7),
+                          padding: EdgeInsets.zero,
+                          labelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        const SizedBox(width: 4),
+                        ActionChip(
+                          label: const Text('+5'),
+                          onPressed: () => _addEggQuantity(5),
+                          backgroundColor: AppTheme.accent.withValues(alpha: 0.15),
+                          padding: EdgeInsets.zero,
+                          labelStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.accent),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        const SizedBox(width: 4),
+                        ActionChip(
+                          label: const Text('+10'),
+                          onPressed: () => _addEggQuantity(10),
+                          backgroundColor: AppTheme.accent,
+                          padding: EdgeInsets.zero,
+                          labelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ],
                     ),
-                    const Spacer(),
-                    ActionChip(label: const Text('+5'), onPressed: () => _addEggQuantity(5), backgroundColor: Colors.grey.shade100),
                   ],
                 ),
               ],
