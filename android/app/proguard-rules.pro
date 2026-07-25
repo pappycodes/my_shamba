@@ -16,3 +16,8 @@
 
 # Serialization & Annotations
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+
+# Google Play Core Deferred Components
+-dontwarn com.google.android.play.core.**
+-keep class com.google.android.play.core.** { *; }
+
